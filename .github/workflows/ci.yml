@@ -34,7 +34,7 @@ jobs:
       # Enables the PostgreSQL-backed tests (they are skipped when this is unset).
       TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/xray_test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Rust toolchain (from rust-toolchain.toml)
@@ -59,7 +59,7 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: actions/setup-node@v4
