@@ -1,0 +1,188 @@
+name: Release
+
+# Tag vX.Y.Z (stable) or vX.Y.Z-rc.N (pre-release) -> tests -> native amd64 + arm64 builds ->
+# GitHub Release with per-component archives, SHA256SUMS and build-provenance attestations.
+# "Run workflow" (workflow_dispatch) only builds and keeps the archives as run artifacts; it never
+# publishes.
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    name: Tests
+    uses: ./.github/workflows/ci.yml
+
+  check:
+    name: Check tag
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Rust toolchain
+        run: rustup toolchain install --profile minimal
+      - id: v
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [[ "$REF_TYPE" == "tag" ]]; then
+            [[ "$REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] \
+              || { echo "::error::tag '$REF_NAME' must look like v1.2.3 or v1.2.3-rc.1"; exit 1; }
+            # Releases come from main only.
+            git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
+              || { echo "::error::tag $REF_NAME is not on the main branch"; exit 1; }
+            # The binaries report the Cargo version, so it must match the tag.
+            want="${REF_NAME#v}"
+            for pkg in xray-control-plane xray-node-agent; do
+              have=$(cargo metadata --no-deps --format-version 1 --locked \
+                | jq -r --arg p "$pkg" '.packages[] | select(.name==$p) | .version')
+              [[ "$have" == "$want" ]] \
+                || { echo "::error::$pkg is $have in Cargo.toml but the tag says $want (bump the version and Cargo.lock first)"; exit 1; }
+            done
+            echo "version=$REF_NAME" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=dev-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          fi
+
+  frontend:
+    name: Build admin UI
+    needs: [ci, check]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: cd frontend && npm ci && npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
+          if-no-files-found: error
+          retention-days: 1
+
+  build:
+    name: Build ${{ matrix.arch }}
+    needs: [check, frontend]
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          # Built on Ubuntu 22.04 (glibc 2.35) so the binaries also run on Debian 12/13 and
+          # Ubuntu 22.04/24.04. Native runners: no cross-compilation toolchains.
+          - { arch: amd64, runner: ubuntu-22.04 }
+          - { arch: arm64, runner: ubuntu-22.04-arm }
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Rust toolchain
+        run: rustup toolchain install --profile minimal
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: release-${{ matrix.arch }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: release-${{ matrix.arch }}-
+      - name: Build
+        run: cargo build --release --locked -p xray-control-plane -p xray-node-agent
+      - name: Smoke tests
+        run: |
+          set -euo pipefail
+          bin=target/release
+          # the real SPA must be embedded, not build.rs's placeholder page
+          # (no pipe into `grep -q`: with pipefail that can fail on SIGPIPE although the text is there)
+          grep -aq 'assets/index-' "$bin/xray-control-plane" \
+            || { echo "::error::admin UI is not embedded"; exit 1; }
+          "$bin/xray-control-plane" --help >/dev/null
+          "$bin/xray-node-agent" --help >/dev/null
+          echo "--- dynamic libraries"; ldd "$bin/xray-control-plane" "$bin/xray-node-agent"
+          echo "--- highest glibc symbol"
+          for f in xray-control-plane xray-node-agent; do
+            objdump -T "$bin/$f" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
+          done
+      - name: Package
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          mtime="@$(git log -1 --format=%ct)"
+          pack() { # <archive name> <built binary> <installed binary name>
+            local dir="$1_${VERSION}_linux_${{ matrix.arch }}"
+            mkdir -p "stage/$dir"
+            install -m 0755 "target/release/$2" "stage/$dir/$3"
+            strip "stage/$dir/$3"
+            install -m 0644 LICENSE "stage/$dir/LICENSE"
+            echo "$VERSION" > "stage/$dir/VERSION"
+            tar -C stage --sort=name --owner=0 --group=0 --numeric-owner --mtime="$mtime" \
+              -czf "dist/$dir.tar.gz" "$dir"
+          }
+          pack morok-panel xray-control-plane morok-panel
+          pack morok-node  xray-node-agent    morok-node
+          ls -l dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.arch }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish release
+    needs: [check, build]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write       # create the release
+      id-token: write       # sign attestations
+      attestations: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist
+      - name: Checksums
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          sha256sum --binary *.tar.gz > SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/*.tar.gz
+      - name: Create the release
+        run: |
+          set -euo pipefail
+          if [[ "$TAG" == *-* ]]; then flag=--prerelease; else flag=--latest; fi
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "$TAG" --generate-notes $flag
