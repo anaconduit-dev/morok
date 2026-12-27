@@ -1,0 +1,42 @@
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { BrowserRouter } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { App } from './App'
+import { ApiError, setUnauthorizedHandler } from '@/api/client'
+import { ConfirmProvider } from '@/hooks/useConfirm'
+import { ToastProvider } from '@/hooks/useToast'
+import { applyInitialTheme } from '@/hooks/useTheme'
+import './index.css'
+
+applyInitialTheme()
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      // 4xx answers are final; only network / 5xx errors are retried.
+      retry: (count, error) => !(error instanceof ApiError && error.status < 500) && count < 2,
+      refetchOnWindowFocus: false,
+      staleTime: 5_000,
+    },
+  },
+})
+
+// Session expired in another tab / cookie cleared: go back to the login page.
+setUnauthorizedHandler(() => {
+  if (window.location.pathname !== '/login') window.location.assign('/login')
+})
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <QueryClientProvider client={queryClient}>
+      <BrowserRouter>
+        <ToastProvider>
+          <ConfirmProvider>
+            <App />
+          </ConfirmProvider>
+        </ToastProvider>
+      </BrowserRouter>
+    </QueryClientProvider>
+  </StrictMode>,
+)

@@ -1,0 +1,43 @@
+syntax = "proto3";
+package xrayctl.v1;
+
+// Compiled base_config.json (always `"clients": []`).
+message ApplyBaseConfig {
+  uint64 revision = 1;
+  string config_json = 2;
+  // Hex SHA-256 of config_json.
+  string sha256 = 3;
+}
+
+enum ConfigResult {
+  CONFIG_RESULT_UNSPECIFIED = 0;
+  CONFIG_RESULT_APPLIED = 1;
+  // Same hash: revision adopted, Xray not restarted.
+  CONFIG_RESULT_UNCHANGED = 2;
+  CONFIG_RESULT_STALE_IGNORED = 3;
+  // `xray run -test` failed or hash mismatch.
+  CONFIG_RESULT_VALIDATION_FAILED = 4;
+  CONFIG_RESULT_RESTART_FAILED = 5;
+}
+
+message ApplyBaseConfigAck {
+  uint64 revision = 1;
+  ConfigResult result = 2;
+  string applied_sha256 = 3;
+  string error = 4;
+}
+
+message UpdateXrayCore {
+  string request_id = 1;
+  string version = 2;
+  string download_url = 3;
+  string sha256_sum = 4;
+}
+
+message XrayCoreUpdateResult {
+  string request_id = 1;
+  bool success = 2;
+  string version_now = 3;
+  bool rolled_back = 4;
+  string error = 5;
+}

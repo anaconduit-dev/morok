@@ -1,0 +1,7 @@
+syntax = "proto3";
+package xray.proxy.vmess;
+
+// Subset of xray-core proxy/vmess/account.proto.
+message Account {
+  string id = 1;
+}

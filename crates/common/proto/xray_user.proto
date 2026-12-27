@@ -1,0 +1,12 @@
+syntax = "proto3";
+package xray.common.protocol;
+
+import "xray_serial.proto";
+
+// Wire-compatible with xray-core common/protocol/user.proto.
+message User {
+  uint32 level = 1;
+  string email = 2;
+  // Protocol-specific account (vless.Account, trojan.Account, ...).
+  xray.common.serial.TypedMessage account = 3;
+}

@@ -1,0 +1,10 @@
+syntax = "proto3";
+package xray.common.serial;
+
+// Wire-compatible with xray-core common/serial/typed_message.proto.
+message TypedMessage {
+  // Fully-qualified protobuf message name, e.g. "xray.proxy.vless.Account".
+  string type = 1;
+  // Serialized message bytes.
+  bytes value = 2;
+}

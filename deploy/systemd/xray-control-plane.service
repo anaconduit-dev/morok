@@ -1,0 +1,32 @@
+[Unit]
+Description=Xray control plane (PKI, config compiler, gRPC for nodes)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=xray-control-plane
+EnvironmentFile=/etc/xray-control-plane/control-plane.env
+ExecStart=/usr/local/bin/xray-control-plane serve
+Restart=always
+RestartSec=5s
+# Graceful shutdown closes agent streams, then stops the gRPC server (internal limit 25 s).
+TimeoutStopSec=30s
+LimitNOFILE=65536
+
+# Hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+ReadWritePaths=/var/lib/xray-control-plane
+
+[Install]
+WantedBy=multi-user.target

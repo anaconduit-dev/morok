@@ -1,0 +1,12 @@
+syntax = "proto3";
+package xray.proxy.vless;
+
+// Subset of xray-core proxy/vless/account.proto.
+message Account {
+  // User UUID.
+  string id = 1;
+  // "", or "xtls-rprx-vision".
+  string flow = 2;
+  // "none" for server-side accounts.
+  string encryption = 3;
+}

@@ -1,0 +1,84 @@
+syntax = "proto3";
+package xrayctl.v1;
+
+import "common.proto";
+import "users.proto";
+import "config.proto";
+import "traffic.proto";
+
+message Hello {
+  string agent_version = 1;
+  string xray_version = 2;
+  uint64 applied_config_revision = 3;
+  string applied_config_sha256 = 4;
+  uint64 last_sequence_id = 5;
+  int64 started_at_unix = 6;
+}
+
+message HelloAck {
+  int64 server_time_unix = 1;
+  uint32 heartbeat_interval_secs = 2;
+  // Panel's current expectation, so the agent can skip pointless resyncs.
+  uint64 expected_config_revision = 3;
+  uint64 expected_sequence_id = 4;
+}
+
+message Heartbeat {
+  NodeHealth health = 1;
+  bool xray_running = 2;
+  int64 uptime_secs = 3;
+  string last_error = 4;
+}
+
+message ResyncRequest {
+  string reason = 1;
+  uint64 last_sequence_id = 2;
+  uint64 config_revision = 3;
+}
+
+message Ping { int64 sent_at_unix = 1; }
+
+// Restart the local Xray process now (e.g. after it stopped, or to start the binary `current` points to).
+message RestartXray { string request_id = 1; }
+message XrayRestartResult {
+  string request_id = 1;
+  bool success = 2;
+  string xray_version = 3;   // version running after the restart
+  string error = 4;
+}
+message Shutdown { string reason = 1; }
+
+// agent -> panel
+message NodeMessage {
+  oneof payload {
+    Hello hello = 1;
+    Heartbeat heartbeat = 2;
+    ApplyBaseConfigAck config_ack = 3;
+    UserDeltaAck delta_ack = 4;
+    TrafficBatch traffic_batch = 5;
+    OnlineReport online_report = 6;
+    XrayCoreUpdateResult core_update_result = 7;
+    ResyncRequest resync_request = 8;
+    XrayRestartResult restart_result = 9;
+  }
+}
+
+// panel -> agent
+message ControlMessage {
+  oneof payload {
+    HelloAck hello_ack = 1;
+    ApplyBaseConfig apply_base_config = 2;
+    UserDelta user_delta = 3;
+    FullUserSync full_user_sync = 4;
+    AckTrafficBatch ack_traffic_batch = 5;
+    UpdateXrayCore update_xray_core = 6;
+    Ping ping = 7;
+    Shutdown shutdown = 8;
+    RestartXray restart_xray = 9;
+  }
+}
+
+service NodeControlService {
+  // Opened by the agent (outbound-only); node identity comes from the mTLS cert.
+  rpc ControlStream(stream NodeMessage) returns (stream ControlMessage);
+}

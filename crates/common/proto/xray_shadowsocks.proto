@@ -1,0 +1,17 @@
+syntax = "proto3";
+package xray.proxy.shadowsocks;
+
+// Subset of xray-core proxy/shadowsocks/config.proto.
+enum CipherType {
+  UNKNOWN = 0;
+  AES_128_GCM = 5;
+  AES_256_GCM = 6;
+  CHACHA20_POLY1305 = 7;
+  XCHACHA20_POLY1305 = 8;
+  NONE = 9;
+}
+
+message Account {
+  string password = 1;
+  CipherType cipher_type = 2;
+}

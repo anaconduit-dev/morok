@@ -1,0 +1,34 @@
+syntax = "proto3";
+package xrayctl.v1;
+
+message TrafficEntry {
+  // Xray email identifier.
+  string email = 1;
+  uint64 uplink_bytes = 2;
+  uint64 downlink_bytes = 3;
+  // Collection window [start, end), unix seconds UTC.
+  int64 window_start_unix = 4;
+  int64 window_end_unix = 5;
+}
+
+// batch_id is an agent-local monotonic id (SQLite rowid). The panel dedupes by
+// (node_id, batch_id), so a retransmit after a lost ack is never double-counted.
+message TrafficBatch {
+  uint64 batch_id = 1;
+  repeated TrafficEntry entries = 2;
+}
+
+message AckTrafficBatch {
+  uint64 batch_id = 1;
+}
+
+message UserOnline {
+  string email = 1;
+  repeated string ips = 2;
+}
+
+// Source for max_devices enforcement.
+message OnlineReport {
+  int64 observed_at_unix = 1;
+  repeated UserOnline users = 2;
+}

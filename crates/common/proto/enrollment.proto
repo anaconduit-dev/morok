@@ -1,0 +1,29 @@
+syntax = "proto3";
+package xrayctl.v1;
+
+message EnrollNodeRequest {
+  // One-time token with TTL, minted when the node is created in the panel.
+  string enrollment_token = 1;
+  // PEM PKCS#10 CSR; the private key never leaves the node.
+  string csr_pem = 2;
+  string hostname = 3;
+  string agent_version = 4;
+  string os = 5;
+  string arch = 6;
+}
+
+message EnrollNodeResponse {
+  string node_id = 1;
+  // Signed leaf certificate (node_id in CN).
+  string node_cert_pem = 2;
+  string ca_cert_pem = 3;
+  string cert_serial = 4;
+  int64 cert_not_after_unix = 5;
+  // host:port list for ControlStream (technical domain first, fallback IPs after).
+  repeated string control_endpoints = 6;
+}
+
+// Served over TLS without client auth (the token is the credential).
+service NodeEnrollmentService {
+  rpc EnrollNode(EnrollNodeRequest) returns (EnrollNodeResponse);
+}

@@ -1,0 +1,9 @@
+syntax = "proto3";
+package xrayctl.v1;
+
+enum NodeHealth {
+  NODE_HEALTH_UNSPECIFIED = 0;
+  NODE_HEALTH_ONLINE = 1;
+  // Connected, but Xray is down / last config failed.
+  NODE_HEALTH_DEGRADED = 2;
+}

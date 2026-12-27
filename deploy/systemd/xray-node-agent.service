@@ -1,0 +1,38 @@
+[Unit]
+Description=Xray node agent (manages xray-core, connects to the control plane)
+Documentation=file:///usr/share/doc/xray-panel/agent-and-pki.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Dedicated, ephemeral user. State lives in /var/lib/xray-node-agent (StateDirectory).
+DynamicUser=yes
+StateDirectory=xray-node-agent
+StateDirectoryMode=0700
+EnvironmentFile=/etc/xray-node-agent/agent.env
+ExecStart=/usr/local/bin/xray-node-agent run
+Restart=always
+RestartSec=5s
+# Time for: close stream, final traffic flush, stop xray.
+TimeoutStopSec=30s
+LimitNOFILE=1048576
+
+# Xray (child process) binds privileged ports such as 443.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+
+# Hardening. Do NOT add MemoryDenyWriteExecute: xray-core (Go) needs it off.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+ReadWritePaths=/var/lib/xray-node-agent
+
+[Install]
+WantedBy=multi-user.target

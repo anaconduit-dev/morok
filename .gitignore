@@ -1,0 +1,32 @@
+# Rust
+/target/
+**/*.rs.bk
+
+# Secrets and runtime state - never commit
+.env
+.env.*
+!.env.example
+!deploy/*.env.example
+*.pem
+*.key
+*.crt
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3
+/data/
+/node-data/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+
+# Локальный запуск (личные заметки и состояние)
+/LOCAL_RUN.md
+/.local/
