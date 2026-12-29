@@ -1,5 +1,6 @@
 //! HTTP server: health probes, admin REST API (`/api/v1`), node installer, public subscriptions
-//! (`/<path>/{token}`, path set in the panel settings) and the embedded admin SPA (router fallback).
+//! (`/<path>/{token}`, path set in the panel settings) and the embedded admin SPA. With `ADMIN_PATH` set,
+//! the admin side is only reachable under `/<ADMIN_PATH>/`.
 
 pub mod error;
 mod health;
@@ -36,15 +37,25 @@ pub fn router(state: SharedState) -> Router {
         .merge(routes::audit::routes())
         .route_layer(from_fn_with_state(state.clone(), middleware::require_admin));
 
-    Router::new()
+    // Everything that belongs to the administrator: probes, node installer, REST API, the SPA.
+    let admin = Router::new()
         .route("/healthz", get(health::healthz))
         .route("/readyz", get(health::readyz))
         .route("/install/{token}", get(routes::install::script))
-        .nest("/api/v1", public_api.merge(private_api))
-        // Subscription links live under an admin-configurable path (panel settings), so they are
-        // matched in the fallback; everything else is the admin SPA.
-        .fallback(routes::sub::fallback)
-        .with_state(state)
+        .nest("/api/v1", public_api.merge(private_api));
+
+    // Subscription links live under an admin-configurable path (panel settings), so they are matched
+    // in the root fallback.
+    let app = match &state.cfg.admin_path {
+        // Hidden mode: the admin part lives under the secret prefix (its own fallback serves the SPA);
+        // every other request is a subscription link or gets the decoy signal.
+        Some(path) => Router::new()
+            .nest(&format!("/{path}"), admin.fallback(static_files::serve))
+            .fallback(routes::sub::fallback),
+        // Plain mode (development): the admin part is at the root, the fallback serves the SPA.
+        None => admin.fallback(routes::sub::fallback),
+    };
+    app.with_state(state)
 }
 
 pub async fn serve(

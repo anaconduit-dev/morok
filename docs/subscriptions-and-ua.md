@@ -1,3 +1,5 @@
+[🇬🇧 English](subscriptions-and-ua.md) | [🇷🇺 Русский](subscriptions-and-ua.ru.md)
+
 # Subscriptions `/<path>/{sub_token}`
 
 One public URL per user: `https://<SUB_BASE_URL>/<path>/<token>`. The token is 16-64 characters of

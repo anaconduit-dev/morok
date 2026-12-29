@@ -97,11 +97,12 @@ pub struct Enrollment {
 fn enrollment(st: &AppState, token: String) -> Enrollment {
     let base = st.cfg.public_panel_url.trim_end_matches('/');
     Enrollment {
-        install_command: st
-            .cfg
-            .agent_download_url
-            .as_ref()
-            .map(|_| format!("curl -fsSL {base}/install/{token} | sudo bash")),
+        install_command: st.cfg.agent_download_url.as_ref().map(|_| {
+            format!(
+                "curl -fsSL {base}{}/install/{token} | sudo bash",
+                st.cfg.admin_base()
+            )
+        }),
         enroll_command: format!(
             "xray-node-agent enroll --token {token} --endpoint {} --ca-cert-file <panel-ca.crt>",
             st.cfg.control_endpoints().join(",")

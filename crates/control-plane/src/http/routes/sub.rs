@@ -109,7 +109,21 @@ pub async fn fallback(
             return serve_token(&st, peer, &headers, token, &settings).await;
         }
     }
-    static_files::serve(method, headers, uri).await
+    if st.cfg.admin_path.is_some() {
+        // Hidden mode: this is neither the admin UI nor a subscription link.
+        return decoy();
+    }
+    static_files::serve(State(st), method, headers, uri).await
+}
+
+/// Status the panel answers for every URL it does not serve in hidden mode. nginx turns it into the
+/// decoy site (`proxy_intercept_errors on; error_page 599 = @decoy;`); it is deliberately not a real
+/// HTTP status so it cannot be confused with a genuine error of the panel.
+pub const DECOY_STATUS: u16 = 599;
+
+fn decoy() -> Response {
+    let status = StatusCode::from_u16(DECOY_STATUS).unwrap_or(StatusCode::NOT_FOUND);
+    (status, [("x-morok-decoy", "1")]).into_response()
 }
 
 async fn serve_token(

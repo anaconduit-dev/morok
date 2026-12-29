@@ -1,3 +1,4 @@
+import { BASE_PATH } from '@/lib/basePath'
 import type { ApiErrorBody } from '@/types/api'
 
 export class ApiError extends Error {
@@ -28,7 +29,7 @@ interface Options {
 }
 
 export async function request<T>(method: Method, path: string, body?: unknown, opts: Options = {}): Promise<T> {
-  const res = await fetch(`/api/v1${path}`, {
+  const res = await fetch(`${BASE_PATH}/api/v1${path}`, {
     method,
     credentials: 'same-origin',
     signal: opts.signal,

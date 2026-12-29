@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { App } from './App'
 import { ApiError, setUnauthorizedHandler } from '@/api/client'
 import { ConfirmProvider } from '@/hooks/useConfirm'
+import { BASE_PATH } from '@/lib/basePath'
 import { ToastProvider } from '@/hooks/useToast'
 import { applyInitialTheme } from '@/hooks/useTheme'
 import './index.css'
@@ -24,13 +25,13 @@ const queryClient = new QueryClient({
 
 // Session expired in another tab / cookie cleared: go back to the login page.
 setUnauthorizedHandler(() => {
-  if (window.location.pathname !== '/login') window.location.assign('/login')
+  if (window.location.pathname !== `${BASE_PATH}/login`) window.location.assign(`${BASE_PATH}/login`)
 })
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
+      <BrowserRouter basename={BASE_PATH || undefined}>
         <ToastProvider>
           <ConfirmProvider>
             <App />

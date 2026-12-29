@@ -1,3 +1,5 @@
+[🇬🇧 English](users-and-access.md) | [🇷🇺 Русский](users-and-access.ru.md)
+
 # Users, access groups, traffic
 
 REST examples: [rest-api-stage4.md](rest-api-stage4.md) (users, bulk actions, groups).

@@ -30,6 +30,9 @@ pub struct Config {
     pub enrollment_ttl_minutes: i64,
     /// Public base URL of the admin/panel HTTP endpoint (install script links). Default: SUB_BASE_URL.
     pub public_panel_url: String,
+    /// Secret first path segment of the admin UI and API (`/<admin_path>/...`). Everything else on
+    /// the site is answered with the "decoy" signal (see `http::routes::sub`). `None`: UI at the root.
+    pub admin_path: Option<String>,
     /// Trust `X-Forwarded-For` / `X-Real-IP` (only behind your own reverse proxy).
     pub trust_proxy_headers: bool,
     /// Where the install script downloads the agent from; `{arch}` = `uname -m`.
@@ -39,6 +42,13 @@ pub struct Config {
     pub xray_releases_url: String,
     /// Optional token for the GitHub API (raises the anonymous 60 requests/hour limit).
     pub github_token: Option<String>,
+}
+
+/// One URL segment of 8-64 characters `[A-Za-z0-9_-]`.
+pub fn valid_admin_path(p: &str) -> bool {
+    (8..=64).contains(&p.len())
+        && p.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
 }
 
 pub const DEFAULT_XRAY_RELEASES_URL: &str = "https://api.github.com/repos/XTLS/Xray-core/releases";
@@ -225,6 +235,12 @@ impl Config {
             r.problems
                 .push("PUBLIC_PANEL_URL must be an absolute http(s) URL".into());
         }
+        let admin_path = r.opt("ADMIN_PATH");
+        if let Some(p) = &admin_path {
+            if !valid_admin_path(p) {
+                r.problems.push("ADMIN_PATH must be one path segment of 8-64 characters [A-Za-z0-9_-] (no slashes)".into());
+            }
+        }
         let trust_proxy_headers = match r.opt("TRUST_PROXY_HEADERS").as_deref() {
             None | Some("false") | Some("0") => false,
             Some("true") | Some("1") => true,
@@ -278,12 +294,21 @@ impl Config {
             log_format,
             enrollment_ttl_minutes,
             public_panel_url,
+            admin_path,
             trust_proxy_headers,
             agent_download_url,
             agent_sha256,
             xray_releases_url,
             github_token,
         })
+    }
+
+    /// `""` or `"/<admin path>"`: what precedes every admin URL.
+    pub fn admin_base(&self) -> String {
+        self.admin_path
+            .as_ref()
+            .map(|p| format!("/{p}"))
+            .unwrap_or_default()
     }
 
     /// Whether cookies should carry the `Secure` flag.
@@ -351,6 +376,7 @@ mod tests {
             log_format: LogFormat::Text,
             enrollment_ttl_minutes: 60,
             public_panel_url: String::new(),
+            admin_path: None,
             trust_proxy_headers: false,
             agent_download_url: None,
             agent_sha256: None,
@@ -365,5 +391,21 @@ mod tests {
                 "[2001:db8::1]:443"
             ]
         );
+    }
+
+    #[test]
+    fn admin_path_rules() {
+        assert!(valid_admin_path("k3j9x0q7w2m5t8r1ab"));
+        assert!(valid_admin_path("Abc_defg-1"));
+        for bad in [
+            "",
+            "short",
+            "has/slash12",
+            "with space1",
+            "dots.in.it1",
+            &"a".repeat(65),
+        ] {
+            assert!(!valid_admin_path(bad), "{bad:?}");
+        }
     }
 }

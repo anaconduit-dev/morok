@@ -82,6 +82,14 @@ cd .. && cargo build --release              # rust-embed bakes frontend/dist int
   same-origin`.
 * Unknown `/api/**` paths stay JSON 404s.
 
+## Base path
+
+The UI may live at the site root or under the secret `ADMIN_PATH`. The build therefore uses relative
+asset URLs (`base: './'`), `index.html` carries `<base href="/">`, and the panel rewrites that tag to
+`/<ADMIN_PATH>/` when it serves the page. `src/lib/basePath.ts` derives the prefix from
+`document.baseURI`; the API client, the router (`basename`) and the redirect to the login page use it.
+Never hard-code absolute `/...` URLs in the frontend.
+
 ## Notes
 
 * The session is an HttpOnly cookie; the SPA never sees the JWT. Mutating requests send

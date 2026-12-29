@@ -13,6 +13,9 @@ Errors always look like `{"error":{"code":"...","message":"..."}}`:
 `409 conflict` (duplicates, cascade cycles, objects still referenced), `422 invalid_config`
 (the change would produce an invalid Xray config), `429 rate_limited` (+ `Retry-After`).
 
+> With `ADMIN_PATH` set (production installs), put `/<ADMIN_PATH>` in front of every URL below, e.g.
+> `$PANEL/<ADMIN_PATH>/api/v1/auth/login`. See "Hidden admin UI" in `ops-and-recovery.md`.
+
 ## Authentication
 
 ```bash

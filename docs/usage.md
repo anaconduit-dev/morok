@@ -1,3 +1,5 @@
+[🇬🇧 English](usage.md) | [🇷🇺 Русский](usage.ru.md)
+
 # Xray multi-node control plane - overview
 
 | Topic | File |

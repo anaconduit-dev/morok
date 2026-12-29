@@ -19,6 +19,7 @@
 | `ADMIN_USER`, `ADMIN_PASSWORD_HASH` | - | hash is Argon2id, **keep it in single quotes** (contains `$`) |
 | `SUB_BASE_URL` | - | public base of subscription links |
 | `PUBLIC_PANEL_URL` | `SUB_BASE_URL` | public panel URL (install command, `Secure` cookie when https) |
+| `ADMIN_PATH` | empty | secret first path segment of the admin UI and API, 8-64 characters `[A-Za-z0-9_-]`; see "Hidden admin UI" below. Empty: UI at the site root (development) |
 | `TRUST_PROXY_HEADERS` | `false` | honour `X-Forwarded-For` / `X-Real-IP` (only behind your proxy) |
 | `AGENT_DOWNLOAD_URL` | empty | https URL of the agent binary for the installer; `{arch}` = `uname -m` |
 | `AGENT_SHA256` | empty | optional checksum (use when the URL has no `{arch}`) |
@@ -220,3 +221,21 @@ release build. Add `TEST_DATABASE_URL` to the Rust job to run the database tests
     env:
       TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/xray_test
 ```
+
+## Hidden admin UI (`ADMIN_PATH`)
+
+With `ADMIN_PATH=k3j9x0q7w2m5t8r1ab` the admin UI, the REST API, the node installer (`/install/<token>`) and
+the probes (`/healthz`, `/readyz`) exist only under `https://<host>/k3j9x0q7w2m5t8r1ab/...`. Every other URL
+- the site root, guessed paths, `/api`, `/login` - is not served by the panel: it answers the made-up
+status `599` with an empty body. Subscription links (`/<subscription path>/<token>`, see the panel
+settings) stay public because VPN clients need them.
+
+* The installer behind nginx turns `599` into the decoy site (`proxy_intercept_errors on; error_page 599
+  = @decoy;`, templates in `morok-deploy`), so a visitor who does not know the path sees an ordinary page.
+  Without nginx the 599 is visible, so do not expose the panel port directly in this mode.
+* Health checks from the server: `curl http://127.0.0.1:8080/<ADMIN_PATH>/healthz`.
+* The path is a shared secret with no rate limit of its own: treat it like a password (it is also in
+  `panel.env`, browser history and nginx logs). Login, CSRF and rate limits still protect the API.
+* To change it: edit `ADMIN_PATH` in `panel.env` and restart the panel. The subscription path must not
+  start with the admin path (the panel refuses such a setting).
+* Development (`npm run dev`) works without `ADMIN_PATH`; do not set it there.

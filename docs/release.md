@@ -1,3 +1,5 @@
+[🇬🇧 English](release.md) | [🇷🇺 Русский](release.ru.md)
+
 # Releases
 
 Releases are built by `.github/workflows/release.yml` and published to GitHub Releases of this

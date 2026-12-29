@@ -1,3 +1,5 @@
+[🇬🇧 English](nodes-and-routing.md) | [🇷🇺 Русский](nodes-and-routing.ru.md)
+
 # Nodes, inbounds, outbounds, cascades
 
 REST examples (create / list / update / delete for nodes, inbounds, outbounds, cascades):

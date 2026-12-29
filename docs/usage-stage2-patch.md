@@ -1,3 +1,5 @@
+[🇬🇧 English](usage-stage2-patch.md) | [🇷🇺 Русский](usage-stage2-patch.ru.md)
+
 Apply to docs/usage.md:
 
 1. In the workspace table change the node-agent row to:

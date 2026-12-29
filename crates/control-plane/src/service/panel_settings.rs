@@ -204,6 +204,16 @@ pub async fn update(
 ) -> Result<SettingsView, ApiError> {
     let current = st.panel_settings.get(&st.pool).await?;
     let next = apply_patch(&current, &patch).map_err(ApiError::bad_request)?;
+    if let Some(admin) = &st.cfg.admin_path {
+        if next
+            .sub_paths()
+            .any(|p| p.split('/').next() == Some(admin.as_str()))
+        {
+            return Err(ApiError::bad_request(
+                "a subscription path must not start with the admin path",
+            ));
+        }
+    }
     if next != current {
         repo::panel_settings::save(&st.pool, &next.sub_path, &next.sub_legacy_paths).await?;
         st.panel_settings.set(next.clone());

@@ -18,6 +18,9 @@ export default defineConfig(({ mode }) => {
         '/healthz': { target: backend, changeOrigin: true },
       },
     },
+    // Relative asset URLs: the panel serves index.html with a <base href> pointing to where the UI
+    // lives (the root, or the secret admin path), see crates/control-plane/src/http/static_files.rs.
+    base: './',
     build: { outDir: 'dist', sourcemap: false, chunkSizeWarningLimit: 900 },
     test: { environment: 'node', include: ['src/**/*.test.ts'] },
   }

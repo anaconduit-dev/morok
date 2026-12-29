@@ -6,7 +6,9 @@
 //! * anything else is a JSON 404 (subscription links are answered before this, see `routes::sub`).
 
 use super::error::ApiError;
+use crate::app::SharedState;
 use axum::{
+    extract::State,
     http::{header, HeaderMap, HeaderValue, Method, StatusCode, Uri},
     response::{IntoResponse, Response},
 };
@@ -79,23 +81,60 @@ pub fn content_type(path: &str) -> &'static str {
     }
 }
 
-/// Router fallback.
-pub async fn serve(method: Method, headers: HeaderMap, uri: Uri) -> Response {
+/// Serves the admin SPA (router fallback). In hidden mode this runs below the secret prefix, where
+/// `uri` has the prefix already stripped.
+pub async fn serve(
+    State(st): State<SharedState>,
+    method: Method,
+    headers: HeaderMap,
+    uri: Uri,
+) -> Response {
     if method != Method::GET && method != Method::HEAD {
         return ApiError::not_found("route").into_response();
     }
+    let base = st.cfg.admin_base();
     match resolve_with(uri.path(), |p| Assets::get(p).is_some()) {
-        Resolved::File(path) => respond(&path, &headers, false),
-        Resolved::Index => respond("index.html", &headers, true),
+        Resolved::File(path) => respond(&path, &headers, None),
+        Resolved::Index => respond("index.html", &headers, Some(&base)),
         Resolved::NotFound => ApiError::not_found("route").into_response(),
     }
 }
 
-fn respond(path: &str, request: &HeaderMap, is_index: bool) -> Response {
+/// The SPA is built with relative asset URLs and a `<base href="/">` in its `index.html`; the page
+/// is served with the base set to where the admin UI actually lives (`/` or `/<admin path>/`), so
+/// assets, API calls and the client-side router all follow the prefix.
+pub fn index_with_base(raw: &[u8], base_path: &str) -> Vec<u8> {
+    let html = String::from_utf8_lossy(raw);
+    let tag = format!("<base href=\"{base_path}/\" />");
+    let out = match html.find("<base ") {
+        Some(start) => match html[start..].find('>') {
+            Some(len) => format!("{}{}{}", &html[..start], tag, &html[start + len + 1..]),
+            None => html.into_owned(),
+        },
+        // no base tag in the page: add one right after <head>
+        None => match html.find("<head>") {
+            Some(i) => format!("{}{}{}", &html[..i + 6], tag, &html[i + 6..]),
+            None => html.into_owned(),
+        },
+    };
+    out.into_bytes()
+}
+
+fn respond(path: &str, request: &HeaderMap, index_base: Option<&str>) -> Response {
     let Some(file) = Assets::get(path) else {
         return ApiError::not_found("route").into_response();
     };
-    let etag = format!("\"{}\"", hex::encode(file.metadata.sha256_hash()));
+    let (body, etag) = match index_base {
+        Some(base) => {
+            let body = index_with_base(&file.data, base);
+            let etag = format!("\"{}\"", xray_common::hashing::sha256_hex(&body));
+            (body, etag)
+        }
+        None => (
+            file.data.into_owned(),
+            format!("\"{}\"", hex::encode(file.metadata.sha256_hash())),
+        ),
+    };
     // Vite fingerprints everything under /assets, so it can be cached forever; the entry page
     // must always be revalidated to pick up a new build.
     let cache = if path.starts_with("assets/") {
@@ -117,12 +156,13 @@ fn respond(path: &str, request: &HeaderMap, is_index: bool) -> Response {
     if let Ok(v) = HeaderValue::from_str(&etag) {
         out.insert(header::ETAG, v);
     }
-    if is_index {
+    if index_base.is_some() {
+        // `base-uri 'self'`: the page sets its own <base> (same origin) and nothing else may.
         out.insert(
             header::CONTENT_SECURITY_POLICY,
             HeaderValue::from_static(
                 "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; \
-                 base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+                 base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
             ),
         );
         out.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
@@ -139,7 +179,7 @@ fn respond(path: &str, request: &HeaderMap, is_index: bool) -> Response {
     if not_modified {
         return (StatusCode::NOT_MODIFIED, out).into_response();
     }
-    (StatusCode::OK, out, file.data.into_owned()).into_response()
+    (StatusCode::OK, out, body).into_response()
 }
 
 #[cfg(test)]
@@ -225,5 +265,40 @@ mod tests {
     fn an_index_page_is_always_embedded() {
         // build.rs writes a placeholder when frontend/dist is missing, so this holds in every build.
         assert!(Assets::get("index.html").is_some());
+    }
+
+    #[test]
+    fn base_tag_is_rewritten_whatever_its_formatting() {
+        let page = |tag: &str| {
+            format!("<html><head><meta charset=\"utf-8\">{tag}<title>x</title></head></html>")
+        };
+        for authored in [
+            "<base href=\"/\" />",
+            "<base href=\"/\">",
+            "<base href='/'/>",
+        ] {
+            let out = String::from_utf8(index_with_base(
+                page(authored).as_bytes(),
+                "/k3j9x0q7w2m5t8r1ab",
+            ))
+            .unwrap();
+            assert!(
+                out.contains("<base href=\"/k3j9x0q7w2m5t8r1ab/\" />"),
+                "{out}"
+            );
+            assert_eq!(out.matches("<base ").count(), 1);
+            assert!(out.contains("<title>x</title>"));
+        }
+        // plain mode: base "/"
+        let out =
+            String::from_utf8(index_with_base(page("<base href=\"/\" />").as_bytes(), "")).unwrap();
+        assert!(out.contains("<base href=\"/\" />"));
+        // a page without a base tag gets one right after <head>
+        let out = String::from_utf8(index_with_base(
+            b"<html><head><title>x</title></head></html>",
+            "/p",
+        ))
+        .unwrap();
+        assert!(out.starts_with("<html><head><base href=\"/p/\" />"));
     }
 }

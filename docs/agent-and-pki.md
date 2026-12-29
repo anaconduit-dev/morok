@@ -1,3 +1,5 @@
+[🇬🇧 English](agent-and-pki.md) | [🇷🇺 Русский](agent-and-pki.ru.md)
+
 # Agent, enrollment and PKI
 
 Contracts: `crates/common/proto/{enrollment,control,config,users,traffic}.proto`.
